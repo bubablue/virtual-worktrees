@@ -78,13 +78,13 @@ A template is built once per repository and base branch. Each workspace is a clo
 ## Quick start
 
 ```sh
-cargo install --locked --path crates/vws-cli
+cargo install --locked vws
 vws create ~/Projects/my-app feature/auth
 vws open feature/auth --app code
 vws remove feature/auth --delete-branch
 ```
 
-`vws` is one binary with SQLite included. `vws create` registers the repository and builds its template on first use. Run `vws doctor` to check that your Git version and filesystem are supported.
+`vws` is one binary with SQLite included. To build from a clone instead, run `cargo install --locked --path crates/vws`. `vws create` registers the repository and builds its template on first use. Run `vws doctor` to check that your Git version and filesystem are supported.
 
 ## Commands
 
@@ -222,16 +222,18 @@ The paths a step produces must be ignored by Git (`.gitignore` or `.git/info/exc
 - **One-off cost:** building the template runs the install once and takes a little longer than one plain worktree (6.4–17.5 s in these repositories). After that, only a change to a setup input reruns a step; with `vws daemon --background-refresh` that happens in the background.
 - **Where a virtual filesystem starts to pay:** in repositories with hundreds of thousands of entries in `node_modules`, the clone phase reaches several seconds. That is the measured trigger for virtual-filesystem work, which is deferred until a repository needs it.
 
-## Crates
+## Code layout
 
-| Crate | Role |
+One crate, `vws`, in `crates/vws`, with a folder per part under `src/`:
+
+| Folder | Role |
 |---|---|
-| `vws-storage` | APFS `clonefile` and Linux `FICLONE` (clone or fail), split parallel cloning, private-size accounting via `getattrlist(ATTR_CMNEXT_PRIVATESIZE)` on macOS and `FIEMAP` shared extents on Linux, parallel tree walk |
-| `vws-index` | Git index reader (formats v2, v3, v4; SHA-1 and SHA-256; skip-hash) and writer (v2/v3), checked against real `git` in tests |
-| `vws-git` | `git` CLI runner with timeouts, process-group kill and typed errors |
-| `vws-store` | State in SQLite (`~/.vws/state.db`, WAL, schema migrations through `user_version`, operations log) |
-| `vws-core` | Setup config, templates, workspace lifecycle, rollback, setup fingerprints, path fixups and locks |
-| `vws-cli` | The `vws` binary (`--json` for automation) |
+| `storage` | APFS `clonefile` and Linux `FICLONE` (clone or fail), split parallel cloning, private-size accounting via `getattrlist(ATTR_CMNEXT_PRIVATESIZE)` on macOS and `FIEMAP` shared extents on Linux, parallel tree walk |
+| `index` | Git index reader (formats v2, v3, v4; SHA-1 and SHA-256; skip-hash) and writer (v2/v3), checked against real `git` in tests |
+| `git` | `git` CLI runner with timeouts, process-group kill and typed errors |
+| `store` | State in SQLite (`~/.vws/state.db`, WAL, schema migrations through `user_version`, operations log) |
+| `engine` | Setup config, templates, workspace lifecycle, rollback, setup fingerprints, path fixups and locks |
+| `main.rs` · `mcp.rs` | The `vws` binary (`--json` for automation) and its MCP server |
 
 ## Not yet supported
 
