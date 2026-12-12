@@ -2,7 +2,9 @@ name: ci
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 jobs:
   macos:
@@ -59,4 +61,4 @@ jobs:
       - name: Tests on btrfs
         run: TMPDIR=/mnt/btrfs/tmp cargo test
       - name: Storage and engine tests on XFS
-        run: TMPDIR=/mnt/xfs/tmp cargo test -p vws-storage -p vws-core --test engine --test clone
+        run: TMPDIR=/mnt/xfs/tmp cargo test -p vws --test engine --test clone

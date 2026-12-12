@@ -1,0 +1,67 @@
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CARGO_TERM_COLOR: always
+      USER_AGENT: vws-release (https://github.com/bubablue/virtual-worktrees)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Tag matches the vws version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -re '.packages[] | select(.name == "vws") | .version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the vws version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish to crates.io
+        env:
+          BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BOOTSTRAP_TOKEN" ]; then
+            echo "Publishing with the bootstrap API token"
+            CARGO_REGISTRY_TOKEN=$BOOTSTRAP_TOKEN
+          else
+            echo "Publishing through crates.io trusted publishing"
+            jwt=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=crates.io" | jq -re .value)
+            echo "::add-mask::$jwt"
+            CARGO_REGISTRY_TOKEN=$(jq -n --arg jwt "$jwt" '{jwt: $jwt}' \
+              | curl -sSf -A "$USER_AGENT" -H 'Content-Type: application/json' --data @- https://crates.io/api/v1/trusted_publishing/tokens \
+              | jq -re .token)
+            echo "::add-mask::$CARGO_REGISTRY_TOKEN"
+            trap 'curl -sS -A "$USER_AGENT" -X DELETE -H "Authorization: Bearer $CARGO_REGISTRY_TOKEN" https://crates.io/api/v1/trusted_publishing/tokens' EXIT
+          fi
+          export CARGO_REGISTRY_TOKEN
+          if curl -sf -o /dev/null -A "$USER_AGENT" "https://crates.io/api/v1/crates/vws/$VERSION"; then
+            echo "vws $VERSION is already on crates.io"
+            exit 0
+          fi
+          cargo publish --locked -p vws
