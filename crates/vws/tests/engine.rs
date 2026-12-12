@@ -988,3 +988,15 @@ fn gc_removes_superseded_templates() {
     assert_eq!(git(&workspace.path, &["status", "--porcelain"]), "");
     assert_eq!(fs::read_to_string(workspace.path.join("README.md")).unwrap(), "readme\n");
 }
+
+#[test]
+fn gc_forgets_workspaces_of_a_repository_whose_folder_is_gone_so_it_can_be_removed() {
+    let fixture = Fixture::new();
+    let workspace = fixture.engine.create_workspace(fixture.request("feature/gone")).unwrap().workspace;
+    fs::remove_dir_all(&workspace.path).unwrap();
+    fs::remove_dir_all(&fixture.repo).unwrap();
+    let report = fixture.engine.gc().unwrap();
+    assert_eq!(report.workspaces_forgotten, vec![workspace.id.clone()]);
+    fixture.engine.remove_repo(&workspace.repo_id).unwrap();
+    assert!(fixture.engine.repos().unwrap().is_empty());
+}

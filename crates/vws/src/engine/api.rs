@@ -617,7 +617,7 @@ impl Engine {
             }
         }
         let missing: Vec<WorkspaceRecord> = self.store.workspaces(None)?.into_iter().filter(|w| !w.path.exists()).collect();
-        for repo in self.store.repos()?.iter().filter(|r| missing.iter().any(|w| w.repo_id == r.id)) {
+        for repo in self.store.repos()?.iter().filter(|r| r.root.is_dir() && missing.iter().any(|w| w.repo_id == r.id)) {
             let _lock = Lock::acquire(&self.home.repo_lock(&repo.id))?;
             crate::git::retry_on_contention(|| Git::new(&repo.root).run(["worktree", "prune"]))?;
         }
