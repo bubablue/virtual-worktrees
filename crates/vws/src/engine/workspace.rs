@@ -273,7 +273,7 @@ fn materialize(plan: &Plan, id: &str, journal: &Journal, timer: &mut Timer) -> R
     {
         let _lock = Lock::acquire(&home.repo_lock(&repo.id))?;
         let add = [OsStr::new("worktree"), OsStr::new("add"), OsStr::new("--no-checkout"), OsStr::new("--detach"), path.as_os_str(), OsStr::new(&template.commit)];
-        retry_when(|| git.clone().for_engine().run(add), |error| error.is_lock_contention() && fs::symlink_metadata(path).is_err())?;
+        retry_when(|| git.clone().for_engine().run(add), |error| (error.is_lock_contention() || error.is_worktree_prune_race()) && fs::symlink_metadata(path).is_err())?;
     }
     journal.step("worktree_added")?;
     timer.mark("worktree");
@@ -673,7 +673,7 @@ fn replicate(copy: &Copy, journal: &Journal, timer: &mut Timer) -> Result<ForkRe
     {
         let _lock = Lock::acquire(&home.repo_lock(&repo.id))?;
         let add = [OsStr::new("worktree"), OsStr::new("add"), OsStr::new("--no-checkout"), OsStr::new("--detach"), path.as_os_str(), OsStr::new(head)];
-        retry_when(|| git.clone().for_engine().run(add), |error| error.is_lock_contention() && fs::symlink_metadata(path).is_err())?;
+        retry_when(|| git.clone().for_engine().run(add), |error| (error.is_lock_contention() || error.is_worktree_prune_race()) && fs::symlink_metadata(path).is_err())?;
     }
     journal.step("worktree_added")?;
     timer.mark("worktree");

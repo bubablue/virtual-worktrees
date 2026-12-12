@@ -31,6 +31,11 @@ impl GitError {
         names_a_lock && (stderr.contains("File exists") || stderr.contains("Unable to create") || stderr.contains("unable to lock"))
     }
 
+    pub fn is_worktree_prune_race(&self) -> bool {
+        let stderr = self.stderr();
+        stderr.contains("worktrees/") && stderr.contains("No such file or directory")
+    }
+
     pub fn is_fetch_race(&self) -> bool {
         let stderr = self.stderr();
         stderr.contains("did not send all necessary objects")
@@ -271,6 +276,14 @@ mod tests {
         assert!(failed("error: Unable to create '/r/.git/packed-refs.lock': File exists.").is_lock_contention());
         assert!(!failed("fatal: a branch named 'x' already exists").is_lock_contention());
         assert!(!failed("error: cannot lock ref 'refs/remotes/origin/x': is at 1 but expected 2").is_lock_contention());
+    }
+
+    #[test]
+    fn a_concurrent_prune_removing_a_new_worktree_is_recognised() {
+        assert!(failed("fatal: could not open '.git/worktrees/5/gitdir' for writing: No such file or directory").is_worktree_prune_race());
+        assert!(failed("fatal: could not open '.git/worktrees/5/locked' for writing: No such file or directory").is_worktree_prune_race());
+        assert!(!failed("fatal: '/r/stress/5' already exists").is_worktree_prune_race());
+        assert!(!failed("fatal: invalid reference: No such file or directory").is_worktree_prune_race());
     }
 
     #[test]
